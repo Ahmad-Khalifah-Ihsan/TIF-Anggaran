@@ -38,7 +38,7 @@ export const authApi = {
     return handleResponse<any>(response);
   },
 
-  async register(data: { username: string; password: string; nama_lengkap?: string; telegram_id?: string }) {
+  async register(data: { email: string; password: string; nama_lengkap?: string; telegram_id?: string }) {
     const response = await fetch(`${API_BASE_URL}/api/v1/auth/register`, {
       method: 'POST',
       headers: { 
@@ -46,6 +46,15 @@ export const authApi = {
         'ngrok-skip-browser-warning': 'true'
       },
       body: JSON.stringify(data),
+    });
+    return handleResponse<any>(response);
+  },
+
+  async updateProfile(nama_lengkap: string) {
+    const response = await fetch(`${API_BASE_URL}/api/v1/auth/profile`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ nama_lengkap }),
     });
     return handleResponse<any>(response);
   },
@@ -85,35 +94,9 @@ export const userManagementApi = {
     return handleResponse<any>(response);
   },
 
-  async updateUserStatus(userId: string, status: 'pending' | 'active' | 'rejected') {
-    const response = await fetch(`${API_BASE_URL}/api/v1/admin/users/${userId}/status`, {
-      method: 'PATCH',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({ status }),
-    });
-    return handleResponse<any>(response);
-  },
-
-  async updateUserRole(userId: string, role: 'admin' | 'user') {
-    const response = await fetch(`${API_BASE_URL}/api/v1/admin/users/${userId}/role`, {
-      method: 'PATCH',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({ role }),
-    });
-    return handleResponse<any>(response);
-  },
-
   async deleteUser(userId: string) {
     const response = await fetch(`${API_BASE_URL}/api/v1/admin/users/${userId}`, {
       method: 'DELETE',
-      headers: getAuthHeaders(),
-    });
-    return handleResponse<any>(response);
-  },
-
-  async resetDatabase() {
-    const response = await fetch(`${API_BASE_URL}/api/v1/admin/reset-database`, {
-      method: 'POST',
       headers: getAuthHeaders(),
     });
     return handleResponse<any>(response);

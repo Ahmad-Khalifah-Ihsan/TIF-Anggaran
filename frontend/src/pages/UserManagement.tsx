@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { UserPlus, Users, Trash2, CheckCircle, XCircle, Clock, RefreshCw, X, Shield, ShieldOff } from 'lucide-react';
+import { UserPlus, Users, Trash2, CheckCircle, X, Shield, ShieldOff } from 'lucide-react';
 import { userManagementApi } from '../services/api';
 
 interface User {
@@ -25,7 +25,6 @@ export default function UserManagement() {
   const [newUsername, setNewUsername] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newNamaLengkap, setNewNamaLengkap] = useState('');
-  const [newTelegramId, setNewTelegramId] = useState('');
   const [creating, setCreating] = useState(false);
 
   const fetchUsers = async () => {
@@ -55,39 +54,17 @@ export default function UserManagement() {
         username: newUsername,
         password: newPassword,
         nama_lengkap: newNamaLengkap || undefined,
-        telegram_id: newTelegramId || undefined,
       });
       setSuccess('Akun berhasil dibuat');
       setShowCreateModal(false);
       setNewUsername('');
       setNewPassword('');
       setNewNamaLengkap('');
-      setNewTelegramId('');
       fetchUsers();
     } catch (err: any) {
       setError(err.message || 'Gagal membuat akun');
     } finally {
       setCreating(false);
-    }
-  };
-
-  const handleApproveUser = async (userId: string) => {
-    try {
-      await userManagementApi.updateUserStatus(userId, 'active');
-      setSuccess('User berhasil diaktifkan');
-      fetchUsers();
-    } catch (err: any) {
-      setError(err.message || 'Gagal mengaktifkan user');
-    }
-  };
-
-  const handleRejectUser = async (userId: string) => {
-    try {
-      await userManagementApi.updateUserStatus(userId, 'rejected');
-      setSuccess('User berhasil ditolak');
-      fetchUsers();
-    } catch (err: any) {
-      setError(err.message || 'Gagal menolak user');
     }
   };
 
@@ -103,50 +80,12 @@ export default function UserManagement() {
     }
   };
 
-  const handleToggleRole = async (userId: string, username: string, currentRole: string) => {
-    const newRole = currentRole === 'admin' ? 'user' : 'admin';
-    const action = newRole === 'admin' ? 'menaikan' : 'menurunkan';
-    
-    if (!confirm(`Yakin ingin ${action} "${username}" menjadi ${newRole}?`)) return;
-    
-    try {
-      await userManagementApi.updateUserRole(userId, newRole as 'admin' | 'user');
-      setSuccess(`User "${username}" berhasil di${action} menjadi ${newRole}`);
-      fetchUsers();
-    } catch (err: any) {
-      setError(err.message || `Gagal mengubah role user`);
-    }
-  };
-
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'active':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-green-500/20 text-green-400 text-xs font-medium">
-            <CheckCircle size={12} />
-            Aktif
-          </span>
-        );
-      case 'pending':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-yellow-500/20 text-yellow-400 text-xs font-medium">
-            <Clock size={12} />
-            Pending
-          </span>
-        );
-      case 'rejected':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-red-500/20 text-red-400 text-xs font-medium">
-            <XCircle size={12} />
-            Ditolak
-          </span>
-        );
-      default:
-        return null;
-    }
-  };
-
-  const pendingCount = users.filter(u => u.status === 'pending').length;
+  const getStatusBadge = () => (
+    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-green-500/20 text-green-400 text-xs font-medium">
+      <CheckCircle size={12} />
+      Aktif
+    </span>
+  );
 
   return (
     <div className="rounded-3xl border border-border bg-card p-6 shadow-sm">
@@ -188,15 +127,6 @@ export default function UserManagement() {
         </div>
       )}
 
-      {pendingCount > 0 && (
-        <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-lg p-4 mb-6">
-          <div className="flex items-center gap-2 text-yellow-400">
-            <Clock size={18} />
-            <span className="font-medium">Ada {pendingCount} user yang menunggu verifikasi</span>
-          </div>
-        </div>
-      )}
-
       {loading ? (
         <div className="flex items-center justify-center py-12">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
@@ -207,7 +137,7 @@ export default function UserManagement() {
             <thead>
               <tr className="border-b border-slate-700">
                 <th className="text-left py-3 px-4 text-sm font-medium text-slate-400">Username</th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-slate-400">Nama Lengkap</th>
+                <th className="text-left py-3 px-4 text-sm font-medium text-slate-400">Nama User</th>
                 <th className="text-left py-3 px-4 text-sm font-medium text-slate-400">Status</th>
                 <th className="text-left py-3 px-4 text-sm font-medium text-slate-400">Role</th>
                 <th className="text-left py-3 px-4 text-sm font-medium text-slate-400">Tanggal Dibuat</th>
@@ -236,7 +166,7 @@ export default function UserManagement() {
                       {user.nama_lengkap || '-'}
                     </td>
                     <td className="py-3 px-4">
-                      {getStatusBadge(user.status)}
+                      {getStatusBadge()}
                     </td>
                     <td className="py-3 px-4">
                       <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${
@@ -260,35 +190,6 @@ export default function UserManagement() {
                     </td>
                     <td className="py-3 px-4">
                       <div className="flex items-center justify-end gap-2">
-                        {user.status === 'pending' && (
-                          <>
-                            <button
-                              onClick={() => handleApproveUser(user.id)}
-                              className="p-2 text-green-400 hover:bg-green-500/20 rounded-lg transition-colors"
-                              title="Approve"
-                            >
-                              <CheckCircle size={18} />
-                            </button>
-                            <button
-                              onClick={() => handleRejectUser(user.id)}
-                              className="p-2 text-red-400 hover:bg-red-500/20 rounded-lg transition-colors"
-                              title="Reject"
-                            >
-                              <XCircle size={18} />
-                            </button>
-                          </>
-                        )}
-                        <button
-                          onClick={() => handleToggleRole(user.id, user.username, user.role)}
-                          className={`p-2 rounded-lg transition-colors ${
-                            user.role === 'admin' 
-                              ? 'text-yellow-400 hover:bg-yellow-500/20' 
-                              : 'text-purple-400 hover:bg-purple-500/20'
-                          }`}
-                          title={user.role === 'admin' ? 'Turunkan ke User' : 'Naikkan ke Admin'}
-                        >
-                          {user.role === 'admin' ? <ShieldOff size={18} /> : <Shield size={18} />}
-                        </button>
                         <button
                           onClick={() => handleDeleteUser(user.id, user.username)}
                           className="p-2 text-red-400 hover:bg-red-500/20 rounded-lg transition-colors"
@@ -359,27 +260,14 @@ export default function UserManagement() {
 
               <div>
                 <label className="block text-sm font-medium text-slate-300 mb-2">
-                  Nama Lengkap
+                  Nama User
                 </label>
                 <input
                   type="text"
                   value={newNamaLengkap}
                   onChange={(e) => setNewNamaLengkap(e.target.value)}
                   className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary"
-                  placeholder="Nama lengkap (opsional)"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-slate-300 mb-2">
-                  Telegram ID
-                </label>
-                <input
-                  type="text"
-                  value={newTelegramId}
-                  onChange={(e) => setNewTelegramId(e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary"
-                  placeholder="ID Telegram (opsional)"
+                  placeholder="Nama user (opsional)"
                 />
               </div>
 

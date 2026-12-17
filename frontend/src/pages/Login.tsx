@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { authApi } from '../services/api';
-import { LogIn, Eye, EyeOff, Shield, UserPlus, CheckCircle } from 'lucide-react';
+import { LogIn, Eye, EyeOff, UserPlus, CheckCircle, AlertCircle } from 'lucide-react';
 
 export default function Login() {
   const { login } = useAuth();
@@ -15,11 +15,11 @@ export default function Login() {
   const [error, setError] = useState('');
 
   // Register states
-  const [regUsername, setRegUsername] = useState('');
+  const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regNamaLengkap, setRegNamaLengkap] = useState('');
-  const [regTelegramId, setRegTelegramId] = useState('');
   const [regSuccess, setRegSuccess] = useState(false);
+  const [registeredEmail, setRegisteredEmail] = useState('');
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,18 +41,18 @@ export default function Login() {
     setLoading(true);
 
     try {
+      const normalizedEmail = regEmail.trim().toLowerCase();
       await authApi.register({
-        username: regUsername,
+        email: normalizedEmail,
         password: regPassword,
         nama_lengkap: regNamaLengkap || undefined,
-        telegram_id: regTelegramId || undefined,
       });
+      setRegisteredEmail(normalizedEmail);
       setRegSuccess(true);
       // Reset form
-      setRegUsername('');
+      setRegEmail('');
       setRegPassword('');
       setRegNamaLengkap('');
-      setRegTelegramId('');
     } catch (err: any) {
       setError(err.message || 'Gagal mendaftar');
     }
@@ -71,7 +71,7 @@ export default function Login() {
             className="w-full max-w-[350px] h-auto object-contain mb-4" 
             style={{ filter: 'drop-shadow(0 0 10px rgba(255, 255, 255, 0.75))' }}
           />
-          <p className="text-slate-400 mt-1">Sistem Biaya Dinas</p>
+          <p className="text-slate-400 mt-1">Sistem Pengelolaan Anggaran</p>
         </div>
 
         {/* Login Card */}
@@ -104,6 +104,13 @@ export default function Login() {
             </button>
           </div>
 
+          {error && (
+            <div className="mb-4 bg-red-500/20 text-red-400 text-sm p-3 rounded-lg border border-red-500/30 flex items-center gap-2">
+              <AlertCircle size={16} className="flex-shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
           {regSuccess ? (
             <div className="text-center py-8">
               <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-green-500/20 mb-4">
@@ -111,28 +118,32 @@ export default function Login() {
               </div>
               <h3 className="text-xl font-semibold text-white mb-2">Pendaftaran Berhasil!</h3>
               <p className="text-slate-400 text-sm mb-6">
-                Akun Anda sedang menunggu verifikasi oleh admin.<br />
-                Silakan hubungi admin untuk mengaktifkan akun Anda.
+                Akun Anda sudah aktif dan siap digunakan.<br />
+                Silakan login menggunakan email dan password yang baru saja didaftarkan.
               </p>
               <button
-                onClick={() => { setActiveTab('login'); setRegSuccess(false); }}
-                className="text-primary hover:text-primary/80 text-sm font-medium"
+                onClick={() => {
+                  if (registeredEmail) setUsername(registeredEmail);
+                  setActiveTab('login');
+                  setRegSuccess(false);
+                }}
+                className="px-6 py-2.5 rounded-lg bg-primary text-white hover:bg-primary/90 text-sm font-medium transition-colors"
               >
-                Kembali ke halaman login
+                Login Sekarang
               </button>
             </div>
           ) : activeTab === 'login' ? (
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-foreground mb-2">
-                  Username
+                  Username / Email
                 </label>
                 <input
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className="w-full bg-background border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-colors"
-                  placeholder="Masukkan username"
+                  placeholder="Masukkan username atau email"
                   required
                 />
               </div>
@@ -182,16 +193,15 @@ export default function Login() {
             <form onSubmit={handleRegister} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-foreground mb-2">
-                  Username <span className="text-red-500">*</span>
+                  Email <span className="text-red-500">*</span>
                 </label>
                 <input
-                  type="text"
-                  value={regUsername}
-                  onChange={(e) => setRegUsername(e.target.value)}
+                  type="email"
+                  value={regEmail}
+                  onChange={(e) => setRegEmail(e.target.value)}
                   className="w-full bg-background border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-colors"
-                  placeholder="Buat username"
+                  placeholder="Masukkan alamat email"
                   required
-                  minLength={3}
                 />
               </div>
 
@@ -205,9 +215,9 @@ export default function Login() {
                     value={regPassword}
                     onChange={(e) => setRegPassword(e.target.value)}
                     className="w-full bg-background border border-border rounded-lg px-4 py-3 pr-12 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-colors"
-                    placeholder="Buat password (min. 6 karakter)"
+                    placeholder="Min. 8 karakter (huruf besar, kecil, angka, simbol)"
                     required
-                    minLength={6}
+                    minLength={8}
                   />
                   <button
                     type="button"
@@ -221,27 +231,14 @@ export default function Login() {
 
               <div>
                 <label className="block text-sm font-medium text-foreground mb-2">
-                  Nama Lengkap
+                  Nama User
                 </label>
                 <input
                   type="text"
                   value={regNamaLengkap}
                   onChange={(e) => setRegNamaLengkap(e.target.value)}
                   className="w-full bg-background border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-colors"
-                  placeholder="Nama lengkap (opsional)"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-2">
-                  Telegram ID
-                </label>
-                <input
-                  type="text"
-                  value={regTelegramId}
-                  onChange={(e) => setRegTelegramId(e.target.value)}
-                  className="w-full bg-background border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-colors"
-                  placeholder="ID Telegram (opsional)"
+                  placeholder="Nama user (opsional)"
                 />
               </div>
 
@@ -264,7 +261,7 @@ export default function Login() {
               </button>
               
               <p className="text-xs text-slate-500 text-center">
-                Akun akan memerlukan verifikasi dari admin sebelum dapat digunakan.
+                Akun yang didaftarkan dapat langsung digunakan untuk login.
               </p>
             </form>
           )}

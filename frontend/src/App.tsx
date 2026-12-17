@@ -29,6 +29,28 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function AdminRoute({ children }: { children: React.ReactNode }) {
+  const { user, isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (user?.role !== 'admin') {
+    return <Navigate to="/" replace />;
+  }
+
+  return <>{children}</>;
+}
+
 function ProtectedLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(() => {
     return localStorage.getItem('sidebar_open') !== 'false';
@@ -74,11 +96,11 @@ function AppRoutes() {
       <Route 
         path="/categories" 
         element={
-          <ProtectedRoute>
+          <AdminRoute>
             <ProtectedLayout>
               <CategoryManagement />
             </ProtectedLayout>
-          </ProtectedRoute>
+          </AdminRoute>
         } 
       />
       <Route
@@ -104,11 +126,11 @@ function AppRoutes() {
       <Route
         path="/settings/users"
         element={
-          <ProtectedRoute>
+          <AdminRoute>
             <ProtectedLayout>
               <UserManagement />
             </ProtectedLayout>
-          </ProtectedRoute>
+          </AdminRoute>
         }
       />
       <Route

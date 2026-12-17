@@ -6,21 +6,11 @@ from pydantic import BaseModel
 from typing import Optional
 from supabase import Client
 
-from .auth import get_current_user, get_supabase_service_client, hash_password, verify_password
+from .auth import get_current_user, require_admin, get_supabase_service_client, hash_password, verify_password
 from ..security.password_validator import validate_password_strength_strict
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/admin", tags=["Admin"])
-
-
-def require_admin(current_user = Depends(get_current_user)):
-    """Dependency to ensure only admins can access certain endpoints"""
-    if current_user.get("is_admin") != True:
-        raise HTTPException(
-            status_code=403,
-            detail="Akses ditolak. Hanya admin yang dapat mengakses fitur ini."
-        )
-    return current_user
 
 
 class BudgetCategoryUpdate(BaseModel):
@@ -35,14 +25,6 @@ class CreateUserRequest(BaseModel):
     password: str
     nama_lengkap: Optional[str] = None
     telegram_id: Optional[str] = None
-
-
-class UpdateUserStatusRequest(BaseModel):
-    status: str  # 'active', 'pending', 'rejected'
-
-
-class UpdateUserRoleRequest(BaseModel):
-    role: str  # 'admin' or 'user'
 
 
 class ResetPasswordRequest(BaseModel):
@@ -81,7 +63,7 @@ def safe_supabase_call(func, *args, max_retries=3, **kwargs):
 async def update_budget_category(
     category_id: str,
     data: BudgetCategoryUpdate,
-    current_user = Depends(get_current_user)
+    current_user = Depends(require_admin)
 ):
     try:
         supabase: Client = safe_supabase_call(get_supabase_service_client)
@@ -180,104 +162,6 @@ async def create_user(
         raise
     except Exception as e:
         logger.error(f"Create user error: {str(e)}")
-        raise HTTPException(status_code=500, detail="Terjadi kesalahan server")
-
-
-@router.patch("/users/{user_id}/status")
-async def update_user_status(
-    user_id: str,
-    request: UpdateUserStatusRequest,
-    current_user = Depends(require_admin)
-):
-    """Update user status (approve/reject) - admin only"""
-    try:
-        # Validate status
-        if request.status not in ['pending', 'active', 'rejected']:
-            raise HTTPException(status_code=400, detail="Status tidak valid")
-        
-        supabase: Client = safe_supabase_call(get_supabase_service_client)
-        
-        # Check if user exists
-        existing = supabase.table("admin_users").select("id, username").eq("id", user_id).execute()
-        if not existing.data:
-            raise HTTPException(status_code=404, detail="User tidak ditemukan")
-        
-        # Prevent self-modification
-        if user_id == current_user["sub"]:
-            raise HTTPException(status_code=400, detail="Tidak dapat mengubah status akun sendiri")
-        
-        response = supabase.table("admin_users").update({
-            "status": request.status,
-            "updated_at": "NOW()"
-        }).eq("id", user_id).execute()
-        
-        logger.info(f"User status updated: {user_id} to {request.status} by user: {current_user['username']}")
-        
-        return {
-            "status": "success",
-            "message": f"Status user berhasil diubah ke '{request.status}'"
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Update user status error: {str(e)}")
-        raise HTTPException(status_code=500, detail="Terjadi kesalahan server")
-
-
-@router.patch("/users/{user_id}/role")
-async def update_user_role(
-    user_id: str,
-    request: UpdateUserRoleRequest,
-    current_user = Depends(require_admin)  # Only admins can change roles
-):
-    """
-    Update user role (admin <-> user).
-    
-    Admin can elevate user to admin or demote admin to user.
-    Only admins can access this endpoint.
-    """
-    try:
-        # Validate role
-        if request.role not in ['admin', 'user']:
-            raise HTTPException(status_code=400, detail="Role tidak valid. Gunakan 'admin' atau 'user'")
-        
-        supabase: Client = safe_supabase_call(get_supabase_service_client)
-        
-        # Check if user exists
-        existing = supabase.table("admin_users").select("id, username, role").eq("id", user_id).execute()
-        if not existing.data:
-            raise HTTPException(status_code=404, detail="User tidak ditemukan")
-        
-        user_data = existing.data[0]
-        current_role = user_data.get("role", "user")
-        
-        # Prevent self-modification
-        if user_id == current_user.get("sub") or user_id == current_user.get("id"):
-            raise HTTPException(status_code=400, detail="Tidak dapat mengubah role akun sendiri")
-        
-        # If same role, no update needed
-        if current_role == request.role:
-            return {
-                "status": "success",
-                "message": f"User sudah memiliki role '{request.role}'"
-            }
-        
-        response = supabase.table("admin_users").update({
-            "role": request.role,
-            "updated_at": "NOW()"
-        }).eq("id", user_id).execute()
-        
-        action = "dinaikkan menjadi admin" if request.role == "admin" else "diturunkan menjadi user"
-        logger.info(f"User role updated: {user_id} from '{current_role}' to '{request.role}' by admin: {current_user.get('username', 'unknown')}")
-        
-        return {
-            "status": "success",
-            "message": f"User berhasil {action}"
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Update user role error: {str(e)}")
         raise HTTPException(status_code=500, detail="Terjadi kesalahan server")
 
 
@@ -402,57 +286,6 @@ async def delete_user(
     except Exception as e:
         logger.error(f"Delete user error: {str(e)}")
         raise HTTPException(status_code=500, detail="Terjadi kesalahan server")
-
-
-@router.post("/reset-database")
-async def reset_database(current_user = Depends(require_admin)):
-    """Purge all records, monthly summaries, reset categories balance, and clean up storage. Admin only."""
-    try:
-        supabase: Client = safe_supabase_call(get_supabase_service_client)
-        
-        # 1. Delete all records from monthly_summary
-        safe_supabase_call(
-            lambda: supabase.table("monthly_summary").delete().neq("id", "00000000-0000-0000-0000-000000000000").execute()
-        )
-        
-        # 1b. Delete all records from budget_allocations
-        safe_supabase_call(
-            lambda: supabase.table("budget_allocations").delete().neq("id", "00000000-0000-0000-0000-000000000000").execute()
-        )
-        
-        # 2. Delete all records from budget_records
-        safe_supabase_call(
-            lambda: supabase.table("budget_records").delete().neq("id", "00000000-0000-0000-0000-000000000000").execute()
-        )
-        
-        # 3. Reset category initial balance (saldo_awal = 0)
-        safe_supabase_call(
-            lambda: supabase.table("budget_categories").update({"saldo_awal": 0}).neq("id", "00000000-0000-0000-0000-000000000000").execute()
-        )
-        
-        # 4. Attempt to clean up local uploads directory
-        try:
-            import os
-            uploads_dir = "uploads/evidence"
-            if os.path.exists(uploads_dir):
-                count = 0
-                for filename in os.listdir(uploads_dir):
-                    file_path = os.path.join(uploads_dir, filename)
-                    # Don't delete .gitkeep or directories if any, only transaction files
-                    if os.path.isfile(file_path) and not filename.startswith('.'):
-                        os.remove(file_path)
-                        count += 1
-                logger.info(f"Cleaned up {count} files from local uploads directory")
-        except Exception as storage_err:
-            # We don't want to fail the whole DB reset if local cleanup fails
-            logger.warning(f"Failed to clear local uploads directory during reset: {str(storage_err)}")
-            
-        logger.info(f"Database fully reset by admin: {current_user['username']}")
-        
-        return {"status": "success", "message": "Seluruh data transaksi dan ringkasan bulanan berhasil dihapus, serta saldo awal kategori telah direset ke 0."}
-    except Exception as e:
-        logger.error(f"Reset database error: {str(e)}")
-        raise HTTPException(status_code=500, detail="Gagal mereset database. Silakan coba lagi.")
 
 
 @router.get("/security/audit-log")

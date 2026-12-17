@@ -13,7 +13,7 @@ from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from supabase import Client
 
-from .auth import get_current_user, get_supabase_service_client
+from .auth import get_current_user, require_admin, get_supabase_service_client
 import io
 from PIL import Image
 
@@ -177,7 +177,7 @@ async def create_budget_category(
     request: CategoryCreate,
     bulan: Optional[int] = None,
     tahun: Optional[int] = None,
-    current_user = Depends(get_current_user)
+    current_user = Depends(require_admin)
 ):
     try:
         supabase: Client = safe_supabase_call(get_supabase_service_client)
@@ -236,7 +236,7 @@ async def update_budget_category(
     request: CategoryUpdate,
     bulan: Optional[int] = None,
     tahun: Optional[int] = None,
-    current_user = Depends(get_current_user)
+    current_user = Depends(require_admin)
 ):
     try:
         supabase: Client = safe_supabase_call(get_supabase_service_client)
@@ -329,7 +329,7 @@ async def update_budget_category(
         raise HTTPException(status_code=500, detail="Terjadi kesalahan server")
 
 @router.delete("/categories/{category_id}")
-async def delete_budget_category(category_id: str, current_user = Depends(get_current_user)):
+async def delete_budget_category(category_id: str, current_user = Depends(require_admin)):
     try:
         supabase: Client = safe_supabase_call(get_supabase_service_client)
         
@@ -360,7 +360,7 @@ async def delete_budget_category(category_id: str, current_user = Depends(get_cu
         raise HTTPException(status_code=500, detail="Terjadi kesalahan server")
 
 @router.delete("/categories/{category_id}/force-delete")
-async def force_delete_budget_category(category_id: str, current_user = Depends(get_current_user)):
+async def force_delete_budget_category(category_id: str, current_user = Depends(require_admin)):
     """
     Force delete a category from database permanently
     """
@@ -404,7 +404,7 @@ async def delete_budget_allocation(
     category_id: str,
     bulan: int,
     tahun: int,
-    current_user = Depends(get_current_user)
+    current_user = Depends(require_admin)
 ):
     try:
         supabase: Client = safe_supabase_call(get_supabase_service_client)
@@ -969,7 +969,7 @@ async def get_monthly_summary_history(tahun: int, current_user = Depends(get_cur
 @router.post("/allocations")
 async def upsert_budget_allocation(
     request: BudgetAllocationCreateOrUpdate,
-    current_user = Depends(get_current_user)
+    current_user = Depends(require_admin)
 ):
     try:
         supabase: Client = safe_supabase_call(get_supabase_service_client)

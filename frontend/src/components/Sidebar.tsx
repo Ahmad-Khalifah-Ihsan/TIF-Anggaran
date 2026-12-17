@@ -10,9 +10,11 @@ const Sidebar : React.FC<SidebarProps> = ({ onClose }) => {
     const location = useLocation();
     const {user, logout} = useAuth();
 
+    const isAdmin = user?.role === 'admin';
+
     const menuItems = [
         {path: "/", label: 'Dashboard Sisa Saldo', icon: '◆'},
-        {path: "/categories", label: 'Saldo bulanan', icon: '☰'},
+        ...(isAdmin ? [{path: "/categories", label: 'Saldo bulanan', icon: '☰'}] : []),
         {path: "/monthly-summary", label: 'Ringkasan Bulanan', icon: '📊'},
         { label: "Pengaturan", path: "/settings", icon: "⚙️" },
     ];

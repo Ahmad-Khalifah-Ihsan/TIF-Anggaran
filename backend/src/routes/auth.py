@@ -2,6 +2,7 @@
 Auth Routes - Updated with Brute Force Protection and Enhanced Security
 """
 import logging
+import re
 from fastapi import APIRouter, HTTPException, Depends, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel
@@ -31,7 +32,8 @@ class LoginRequest(BaseModel):
 
 
 class RegisterRequest(BaseModel):
-    username: str
+    username: Optional[str] = None
+    email: Optional[str] = None
     password: str
     nama_lengkap: Optional[str] = None
     telegram_id: Optional[str] = None
@@ -42,6 +44,10 @@ class ChangePasswordRequest(BaseModel):
     new_password: str
 
 
+class UpdateProfileRequest(BaseModel):
+    nama_lengkap: str
+
+
 def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
     from ..auth.jwt_handler import decode_access_token
     token = credentials.credentials
@@ -49,6 +55,16 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
     if payload is None:
         raise HTTPException(status_code=401, detail="Token tidak valid")
     return payload
+
+
+def require_admin(current_user = Depends(get_current_user)):
+    """Dependency to ensure only admins can access certain endpoints"""
+    if current_user.get("is_admin") != True:
+        raise HTTPException(
+            status_code=403,
+            detail="Akses ditolak. Hanya admin yang dapat mengakses fitur ini."
+        )
+    return current_user
 
 
 def get_supabase_service_client():
@@ -117,12 +133,6 @@ async def login(request: Request, login_request: LoginRequest):
         
         user = response.data[0]
         
-        # Check status (pending, active, rejected)
-        user_status = user.get("status", "active")
-        if user_status == "pending":
-            raise HTTPException(status_code=403, detail="Akun sedang menunggu verifikasi oleh admin")
-        if user_status == "rejected":
-            raise HTTPException(status_code=403, detail="Akun ditolak oleh admin")
         if not user.get("is_active", True):
             raise HTTPException(status_code=401, detail="Akun tidak aktif")
         
@@ -182,10 +192,14 @@ async def register(request: Request, reg_request: RegisterRequest):
     try:
         supabase = get_supabase_service_client()
         
-        # Check if username already exists
-        existing = supabase.table("admin_users").select("id").eq("username", reg_request.username).execute()
+        raw_email = (reg_request.email or reg_request.username or "").strip().lower()
+        if not raw_email or not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", raw_email):
+            raise HTTPException(status_code=400, detail="Format email tidak valid")
+        
+        # Check if email/username already exists
+        existing = supabase.table("admin_users").select("id").eq("username", raw_email).execute()
         if existing.data:
-            raise HTTPException(status_code=400, detail="Username sudah digunakan")
+            raise HTTPException(status_code=400, detail="Email sudah digunakan")
         
         # ENHANCED: Validate password strength with strict rules
         is_valid, errors = validate_password_strength_strict(reg_request.password)
@@ -195,14 +209,15 @@ async def register(request: Request, reg_request: RegisterRequest):
                 detail=f"Password tidak memenuhi syarat keamanan: {'; '.join(errors)}"
             )
         
-        # Create new user with pending status
+        # Create new user directly active (no admin approval required)
         password_hash = hash_password(reg_request.password)
         new_user = {
-            "username": reg_request.username,
+            "username": raw_email,
             "password_hash": password_hash,
             "nama_lengkap": reg_request.nama_lengkap,
             "telegram_id": reg_request.telegram_id,
-            "status": "pending",  # Requires admin approval
+            "role": "user",
+            "status": "active",
             "is_active": True,
             "must_change_password": False
         }
@@ -212,11 +227,11 @@ async def register(request: Request, reg_request: RegisterRequest):
         if not response.data:
             raise HTTPException(status_code=500, detail="Gagal membuat akun")
         
-        logger.info(f"New user registered: {reg_request.username}")
+        logger.info(f"New user registered: {raw_email}")
         
         return {
             "status": "success",
-            "message": "Akun berhasil didaftarkan. Menunggu verifikasi dari admin."
+            "message": "Akun berhasil didaftarkan. Anda dapat langsung login sekarang."
         }
     except HTTPException:
         raise
@@ -278,6 +293,49 @@ async def change_password(
         raise
     except Exception as e:
         logger.error(f"Change password error: {str(e)}")
+        raise HTTPException(status_code=500, detail="Terjadi kesalahan server")
+
+
+@router.put("/profile")
+async def update_own_profile(
+    profile_req: UpdateProfileRequest,
+    current_user = Depends(get_current_user)
+):
+    """Update logged-in user's full name (nama_lengkap)"""
+    try:
+        nama_lengkap = profile_req.nama_lengkap.strip()
+        if not nama_lengkap:
+            raise HTTPException(status_code=400, detail="Nama lengkap tidak boleh kosong")
+        if len(nama_lengkap) > 100:
+            raise HTTPException(status_code=400, detail="Nama lengkap maksimal 100 karakter")
+
+        supabase = get_supabase_service_client()
+        user_id = current_user.get('sub') or current_user.get('id')
+        response = supabase.table("admin_users").update({
+            "nama_lengkap": nama_lengkap
+        }).eq("id", user_id).execute()
+
+        if not response.data:
+            raise HTTPException(status_code=404, detail="Akun tidak ditemukan")
+
+        updated = response.data[0]
+        logger.info(f"Profile updated for user: {current_user.get('username', 'unknown')}")
+
+        return {
+            "status": "success",
+            "message": "Nama berhasil diperbarui",
+            "user": {
+                "id": updated["id"],
+                "username": updated["username"],
+                "nama_lengkap": updated.get("nama_lengkap"),
+                "role": updated.get("role", "user"),
+                "must_change_password": updated.get("must_change_password", False)
+            }
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Update profile error: {str(e)}")
         raise HTTPException(status_code=500, detail="Terjadi kesalahan server")
 
 

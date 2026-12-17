@@ -17,6 +17,7 @@ interface AuthContextType {
   login: (username: string, password: string) => Promise<{ success: boolean; message: string; mustChangePassword?: boolean }>;
   logout: () => void;
   changePassword: (oldPassword: string, newPassword: string) => Promise<{ success: boolean; message: string }>;
+  updateProfile: (namaLengkap: string) => Promise<{ success: boolean; message: string }>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -115,6 +116,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const updateProfile = async (namaLengkap: string) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/auth/profile`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+          'ngrok-skip-browser-warning': 'true',
+        },
+        body: JSON.stringify({ nama_lengkap: namaLengkap }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        return { success: false, message: data.detail || 'Gagal memperbarui nama' };
+      }
+
+      if (user) {
+        const updatedUser = {
+          ...user,
+          nama_lengkap: data.user?.nama_lengkap ?? namaLengkap.trim(),
+        };
+        localStorage.setItem('auth_user', JSON.stringify(updatedUser));
+        setUser(updatedUser);
+      }
+
+      return { success: true, message: data.message || 'Nama berhasil diperbarui' };
+    } catch {
+      return { success: false, message: 'Terjadi kesalahan koneksi' };
+    }
+  };
+
   return (
     <AuthContext.Provider value={{
       user,
@@ -123,7 +157,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isLoading,
       login,
       logout,
-      changePassword
+      changePassword,
+      updateProfile
     }}>
       {children}
     </AuthContext.Provider>
